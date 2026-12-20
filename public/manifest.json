@@ -1,0 +1,18 @@
+{
+  "name": "Sakura Desk — My Study Studio",
+  "short_name": "Sakura Desk",
+  "description": "Offline-first independent study companion for Hong Kong primary learners: daily missions, textbook Knowledge Vault, mistake mastery, bookshelf, and exam revision.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF7FF",
+  "theme_color": "#9B6DF0",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

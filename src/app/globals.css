@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-quicksand: "SF Pro Rounded", "Avenir Next", "Quicksand", "Nunito",
+    "PingFang HK", "Hiragino Sans CNS", "Microsoft JhengHei", sans-serif;
+  --font-noto-hk: "PingFang HK", "Noto Sans HK", "Hiragino Sans CNS",
+    "Microsoft JhengHei", sans-serif;
+}
+
+body {
+  background: radial-gradient(circle at 12% 8%, #f3ecff 0%, #faf7ff 45%, #fff9fc 100%);
+  color: #3b1e6e;
+  font-family: var(--font-quicksand);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Cute subtle lavender dot texture */
+.bg-lavender-dots {
+  background-image: radial-gradient(rgba(155, 109, 240, 0.14) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+/* Traditional Chinese Kai font for character practice grids */
+.font-kai-hk {
+  font-family: "Kaiti TC", "BiauKai", "DFKai-SB", "STKaiti", "PingFang HK", serif;
+}
+
+/* Crisp A4 Print Styles */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .print-break-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
