@@ -51,10 +51,12 @@ export default function LavenderDeskApp() {
   const [mode, setMode] = useState<"daughter" | "parent">("daughter");
   const [activeTab, setActiveTab] = useState<DaughterTab>("today");
 
-  // PIN modal
+  // PIN modal (unlock + first-run setup)
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState("");
-  const [pinError, setPinError] = useState(false);
+  const [pinConfirmInput, setPinConfirmInput] = useState("");
+  const [setupChildName, setSetupChildName] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
 
   // Toast banner & offline status
   const [toast, setToast] = useState<string | null>(null);
@@ -329,15 +331,45 @@ export default function LavenderDeskApp() {
     }));
   }
 
+  const isPinConfigured = state.settings.parentPin.trim().length > 0;
+
   function handleUnlockParent(e: React.FormEvent) {
     e.preventDefault();
+    if (!isPinConfigured) {
+      const cleanPin = pinInput.trim();
+      if (cleanPin.length < 4) {
+        setPinError("Please choose a PIN of at least 4 digits.");
+        return;
+      }
+      if (cleanPin !== pinConfirmInput.trim()) {
+        setPinError("The two PINs do not match. Please try again.");
+        return;
+      }
+      const cleanName = setupChildName.trim() || state.settings.childName || "Student";
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          childName: cleanName,
+          parentPin: cleanPin,
+        },
+      }));
+      setShowPinModal(false);
+      setPinInput("");
+      setPinConfirmInput("");
+      setPinError(null);
+      setMode("parent");
+      notify("🔒 Saved privately on this device! Welcome to Parent Hub.");
+      return;
+    }
+
     if (pinInput.trim() === state.settings.parentPin) {
       setShowPinModal(false);
       setPinInput("");
-      setPinError(false);
+      setPinError(null);
       setMode("parent");
     } else {
-      setPinError(true);
+      setPinError("Incorrect PIN. Please try again.");
     }
   }
 
@@ -385,7 +417,13 @@ export default function LavenderDeskApp() {
               <button
                 onClick={() => {
                   setPinInput("");
-                  setPinError(false);
+                  setPinConfirmInput("");
+                  setSetupChildName(
+                    state.settings.childName === "Student"
+                      ? ""
+                      : state.settings.childName
+                  );
+                  setPinError(null);
                   setShowPinModal(true);
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-lavender-50 hover:bg-lavender-100 text-lavender-800 border border-lavender-200 text-xs font-extrabold transition"
@@ -667,7 +705,7 @@ export default function LavenderDeskApp() {
         </nav>
       )}
 
-      {/* Parent PIN Unlock Modal */}
+      {/* Parent PIN Unlock / First-Run Setup Modal */}
       {showPinModal && (
         <div className="no-print fixed inset-0 z-50 bg-lavender-900/45 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -677,31 +715,96 @@ export default function LavenderDeskApp() {
             <div className="w-12 h-12 rounded-2xl bg-lavender-100 text-lavender-700 flex items-center justify-center mx-auto">
               <Lock className="w-6 h-6" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-lavender-900 text-base">
-                Parent Hub Access
-              </h3>
-              <p className="text-xs text-lavender-600 mt-0.5">
-                Enter your Parent PIN to continue
-              </p>
-            </div>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setPinError(false);
-              }}
-              placeholder="Enter PIN"
-              className="w-full text-center tracking-[0.25em] text-lg font-extrabold rounded-2xl border-2 border-lavender-200 focus:border-lavender-500 focus:outline-none py-2.5 text-lavender-900"
-            />
-            {pinError && (
-              <p className="text-xs font-bold text-rose-600">
-                Incorrect PIN. Please try again.
-              </p>
+
+            {!isPinConfigured ? (
+              <>
+                <div>
+                  <h3 className="font-extrabold text-lavender-900 text-base">
+                    First-Time Parent Setup
+                  </h3>
+                  <p className="text-xs text-lavender-600 mt-0.5">
+                    Set your child&apos;s name and a private Parent PIN (saved only on this device).
+                  </p>
+                </div>
+                <div className="space-y-2.5 text-left">
+                  <div>
+                    <label className="block text-[11px] font-bold text-lavender-700 mb-1">
+                      Student&apos;s Name
+                    </label>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={setupChildName}
+                      onChange={(e) => setSetupChildName(e.target.value)}
+                      placeholder="Enter student's name"
+                      className="w-full rounded-xl border-2 border-lavender-200 focus:border-lavender-500 focus:outline-none px-3 py-2 text-sm font-bold text-lavender-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-lavender-700 mb-1">
+                      Create Parent PIN (4–8 digits)
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pinInput}
+                      onChange={(e) => {
+                        setPinInput(e.target.value);
+                        setPinError(null);
+                      }}
+                      placeholder="New PIN"
+                      className="w-full text-center tracking-[0.25em] text-base font-extrabold rounded-xl border-2 border-lavender-200 focus:border-lavender-500 focus:outline-none py-2 text-lavender-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-lavender-700 mb-1">
+                      Confirm Parent PIN
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pinConfirmInput}
+                      onChange={(e) => {
+                        setPinConfirmInput(e.target.value);
+                        setPinError(null);
+                      }}
+                      placeholder="Confirm PIN"
+                      className="w-full text-center tracking-[0.25em] text-base font-extrabold rounded-xl border-2 border-lavender-200 focus:border-lavender-500 focus:outline-none py-2 text-lavender-900"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <h3 className="font-extrabold text-lavender-900 text-base">
+                    Parent Hub Access
+                  </h3>
+                  <p className="text-xs text-lavender-600 mt-0.5">
+                    Enter your Parent PIN to continue
+                  </p>
+                </div>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinInput(e.target.value);
+                    setPinError(null);
+                  }}
+                  placeholder="Enter PIN"
+                  className="w-full text-center tracking-[0.25em] text-lg font-extrabold rounded-2xl border-2 border-lavender-200 focus:border-lavender-500 focus:outline-none py-2.5 text-lavender-900"
+                />
+              </>
             )}
+
+            {pinError && (
+              <p className="text-xs font-bold text-rose-600">{pinError}</p>
+            )}
+
             <div className="flex gap-2">
               <button
                 type="button"
@@ -714,7 +817,7 @@ export default function LavenderDeskApp() {
                 type="submit"
                 className="flex-1 py-2.5 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold"
               >
-                Unlock
+                {!isPinConfigured ? "Save & Unlock" : "Unlock"}
               </button>
             </div>
           </form>

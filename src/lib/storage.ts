@@ -26,11 +26,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function normaliseState(state: AppState): AppState {
-  const fixed = { ...state, settings: { ...state.settings } };
-  if (fixed.settings.parentPin === "1234") {
-    fixed.settings.parentPin = "10086";
-  }
-  return fixed;
+  return { ...state, settings: { ...state.settings } };
 }
 
 function readLegacyLocalStorage(): AppState | null {
@@ -41,11 +37,7 @@ function readLegacyLocalStorage(): AppState | null {
       if (!raw) continue;
       const parsed = JSON.parse(raw) as AppState;
       if (parsed && parsed.settings && Array.isArray(parsed.tasks)) {
-        const cleaned = normaliseState(parsed);
-        if (key === "lavender-desk-hk-v1" && cleaned.settings.childName === "Chloe") {
-          cleaned.settings.childName = "Evelyn";
-        }
-        return cleaned;
+        return normaliseState(parsed);
       }
     } catch {
       // ignore corrupted legacy data

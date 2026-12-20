@@ -22,8 +22,8 @@ export function createSeedState(): AppState {
 
   return {
     settings: {
-      childName: "Evelyn",
-      parentPin: "10086",
+      childName: "Student",
+      parentPin: "",
       chineseVoiceDefault: "zh-CN", // 普教中 default
       showPinyinByDefault: true,
       gridStyle: "jiugongge",

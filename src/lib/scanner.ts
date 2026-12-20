@@ -90,7 +90,7 @@ function getDemoExtraction(
           content:
             "Enrich compositions with vivid British expressions: 'over the moon' (delighted), 'pitch-black' (very dark), 'autumn', 'favourite', 'programme', 'queue'.",
           example:
-            "Evelyn was over the moon when she spotted her favourite author at the bookshop.",
+            "She was over the moon when she spotted her favourite author at the bookshop.",
           isMustKnow: false,
         },
       ];
