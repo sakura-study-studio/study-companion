@@ -236,6 +236,26 @@ export function generateSimilarQuestion(
 ): PracticeQuestion {
   const id = `pq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
+  // If Gemini Pro generated custom isomorphic questions for this mistake, prefer them!
+  if (mistake.customQuestions && mistake.customQuestions.length > 0) {
+    const pick =
+      mistake.customQuestions[
+        randInt(0, mistake.customQuestions.length - 1)
+      ];
+    return {
+      ...pick,
+      id,
+      mistakeId: mistake.id,
+      audioLang:
+        pick.audioLang ||
+        (mistake.subject === "english_en_gb"
+          ? "en-GB"
+          : mistake.subject === "chinese_zh_hk"
+          ? chineseVoice
+          : undefined),
+    };
+  }
+
   if (mistake.subject === "math_zh_hk") {
     return mistake.practiceKind === "math_word"
       ? generateDeterministicMathWord(mistake)

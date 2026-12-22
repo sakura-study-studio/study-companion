@@ -6,14 +6,18 @@ import {
   BookPlus,
   CalendarPlus,
   Camera,
+  Check,
   CheckCheck,
+  ClipboardCopy,
   Database,
   Download,
+  ExternalLink,
   Heart,
   KeyRound,
   ListChecks,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
   Sparkles,
@@ -41,6 +45,10 @@ import { SubjectBadge } from "./CuteMascot";
 import { TextbookScannerPanel } from "./TextbookScannerPanel";
 import { addDaysIso, getTodayIso } from "@/lib/seedData";
 import { getStorageStats } from "@/lib/storage";
+import {
+  buildMistakePracticePrompt,
+  parseGeminiMistakeResponse,
+} from "@/lib/scanner";
 
 interface ParentHubViewProps {
   state: AppState;
@@ -134,6 +142,13 @@ export function ParentHubView({
   const [mCause, setMCause] = useState<MistakeRootCause>("careless");
   const [mLinkedCard, setMLinkedCard] = useState("");
   const [mistakeSaved, setMistakeSaved] = useState(false);
+  const [showGeminiMistake, setShowGeminiMistake] = useState(false);
+  const [mistakePromptCopied, setMistakePromptCopied] = useState(false);
+  const [geminiMistakeReply, setGeminiMistakeReply] = useState("");
+  const [geminiMistakeError, setGeminiMistakeError] = useState<string | null>(
+    null
+  );
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
 
   // Praise form state
   const [pFrom, setPFrom] = useState("Mum");
@@ -228,6 +243,86 @@ export function ParentHubView({
     setMExplain("");
     setMistakeSaved(true);
     setTimeout(() => setMistakeSaved(false), 3000);
+  }
+
+  async function handleCopyMistakePrompt() {
+    const prompt = buildMistakePracticePrompt(
+      mSubject,
+      mPrompt || mSkill || ""
+    );
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = prompt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setMistakePromptCopied(true);
+    setTimeout(() => setMistakePromptCopied(false), 3000);
+  }
+
+  function handleImportGeminiMistake() {
+    setGeminiMistakeError(null);
+    if (!geminiMistakeReply.trim()) {
+      setGeminiMistakeError("Paste Gemini Pro's JSON reply first.");
+      return;
+    }
+    const { data, error } = parseGeminiMistakeResponse(
+      geminiMistakeReply,
+      mSubject,
+      state.settings.chineseVoiceDefault
+    );
+    if (error || !data) {
+      setGeminiMistakeError(error || "Could not parse mistake JSON.");
+      return;
+    }
+    const today = getTodayIso();
+    onAddMistake({
+      id: `mis-gp-${Date.now()}`,
+      subject: mSubject,
+      skillTag: data.skillTag,
+      practiceKind: defaultPracticeKind(mSubject),
+      rootCause: data.rootCause,
+      originalPrompt: data.originalPrompt,
+      wrongAttempt: data.wrongAttempt,
+      correctAnswer: data.correctAnswer,
+      pinyin: data.pinyin,
+      explanation: data.explanation,
+      linkedCardId: mLinkedCard || undefined,
+      customQuestions:
+        data.customQuestions.length > 0 ? data.customQuestions : undefined,
+      status: "practicing",
+      passCount: 0,
+      targetPasses: 2,
+      nextReviewDate: today,
+      createdAt: today,
+    });
+    setGeminiMistakeReply("");
+    setShowGeminiMistake(false);
+    setMistakeSaved(true);
+    setTimeout(() => setMistakeSaved(false), 3500);
+  }
+
+  async function handleRefreshPwaApp() {
+    setIsCheckingUpdate(true);
+    try {
+      if (typeof window !== "undefined") {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update()));
+        }
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        window.location.reload();
+      }
+    } finally {
+      setIsCheckingUpdate(false);
+    }
   }
 
   function handleSubmitPraise(e: React.FormEvent) {
@@ -476,10 +571,76 @@ export function ParentHubView({
               onSubmit={handleSubmitMistake}
               className="rounded-3xl bg-white border border-lavender-200 p-5 shadow-card space-y-3"
             >
-              <h3 className="text-sm font-extrabold text-lavender-900 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-lavender-600" />
-                Log a Homework Correction → Auto-Queue Similar Practice
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-lavender-900 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-lavender-600" />
+                  Log a Homework Correction → Auto-Queue Similar Practice
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowGeminiMistake((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-lavender-100 hover:bg-lavender-200 text-lavender-800 text-[11px] font-extrabold"
+                >
+                  ✨ {showGeminiMistake ? "Hide Gemini Pro" : "Use Gemini Pro"}
+                </button>
+              </div>
+
+              {showGeminiMistake && (
+                <div className="rounded-2xl bg-lavender-50/80 border border-lavender-300 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-lavender-800">
+                      Snap the wrong homework question in Gemini Pro → get mistake + 3 custom similar questions:
+                    </p>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyMistakePrompt}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-[11px] font-extrabold"
+                      >
+                        {mistakePromptCopied ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" /> Copied!
+                          </>
+                        ) : (
+                          <>
+                            <ClipboardCopy className="w-3.5 h-3.5" /> 📋 Copy Mistake Prompt
+                          </>
+                        )}
+                      </button>
+                      <a
+                        href="https://gemini.google.com/app"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-lavender-800 border border-lavender-300 text-[11px] font-bold"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Gemini
+                      </a>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={geminiMistakeReply}
+                    onChange={(e) => {
+                      setGeminiMistakeReply(e.target.value);
+                      setGeminiMistakeError(null);
+                    }}
+                    placeholder="Paste Gemini Pro's JSON reply here..."
+                    className="w-full rounded-xl border border-lavender-200 bg-white px-3 py-2 text-xs font-mono"
+                  />
+                  {geminiMistakeError && (
+                    <p className="text-[11px] font-bold text-rose-600">
+                      {geminiMistakeError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleImportGeminiMistake}
+                    className="px-4 py-1.5 rounded-xl bg-blossom-500 hover:bg-pink-600 text-white text-xs font-extrabold"
+                  >
+                    📥 Import Mistake & Custom Practice
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <select
@@ -1242,9 +1403,24 @@ export function ParentHubView({
                 </>
               )}
             </p>
-            <p className="text-[11px] text-lavender-600">
-              💡 Tip: Tap <strong>Export Backup JSON</strong> below once a month and save it to iPad Files / iCloud Drive as a safety copy.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[11px] text-lavender-600">
+                💡 Tip: Tap <strong>Export Backup JSON</strong> below once a month and save it to iPad Files / iCloud Drive.
+              </p>
+              <button
+                type="button"
+                onClick={handleRefreshPwaApp}
+                disabled={isCheckingUpdate}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isCheckingUpdate ? "animate-spin" : ""}`}
+                />
+                {isCheckingUpdate
+                  ? "Refreshing..."
+                  : "Check for Updates & Reload"}
+              </button>
+            </div>
           </div>
 
           <div className="rounded-3xl bg-white border border-lavender-200 p-5 shadow-card space-y-4">

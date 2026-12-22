@@ -109,6 +109,7 @@ export interface MistakeItem {
   linkedCardId?: string;
   linkedTaskId?: string;
   photoUrl?: string;
+  customQuestions?: PracticeQuestion[];
   status: MistakeStatus;
   passCount: number; // >= 2 graduates to mastered
   targetPasses: number;

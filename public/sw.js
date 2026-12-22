@@ -1,4 +1,4 @@
-const CACHE_NAME = "sakura-desk-offline-v2";
+const CACHE_NAME = "sakura-desk-offline-v3";
 const PRECACHE_URLS = [
   "./",
   "./manifest.json",

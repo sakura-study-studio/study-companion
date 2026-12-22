@@ -4,6 +4,9 @@ import React, { useState } from "react";
 import {
   Camera,
   Check,
+  ClipboardCopy,
+  ClipboardPaste,
+  ExternalLink,
   Loader2,
   Sparkles,
   Star,
@@ -19,7 +22,11 @@ import {
 } from "@/types/study";
 import { CARD_TYPE_LABELS, SUBJECT_LIST } from "@/lib/subjects";
 import { getTodayIso } from "@/lib/seedData";
-import { extractKnowledgeFromScan } from "@/lib/scanner";
+import {
+  buildKnowledgeVaultPrompt,
+  extractKnowledgeFromScan,
+  parseGeminiCardsResponse,
+} from "@/lib/scanner";
 
 interface DraftCard {
   id: string;
@@ -53,6 +60,12 @@ export function TextbookScannerPanel({
   const [sourceNotes, setSourceNotes] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mimeType, setMimeType] = useState<string>("image/jpeg");
+
+  // Gemini Pro Bridge state
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [geminiReplyText, setGeminiReplyText] = useState("");
+  const [parseError, setParseError] = useState<string | null>(null);
+
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractMode, setExtractMode] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<DraftCard[]>([]);
@@ -71,9 +84,65 @@ export function TextbookScannerPanel({
     reader.readAsDataURL(file);
   }
 
-  async function handleExtract() {
+  async function handleCopyPrompt() {
+    const prompt = buildKnowledgeVaultPrompt(subject, sourceNotes);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setPromptCopied(true);
+      setTimeout(() => setPromptCopied(false), 3000);
+    } catch {
+      // Fallback copy via temporary textarea for older iPadOS WebViews
+      const ta = document.createElement("textarea");
+      ta.value = prompt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      setPromptCopied(true);
+      setTimeout(() => setPromptCopied(false), 3000);
+    }
+  }
+
+  async function handlePasteFromClipboard() {
+    setParseError(null);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        setGeminiReplyText(text);
+      }
+    } catch {
+      setParseError(
+        "Tap inside the box below and choose Paste manually (iPadOS may require tapping the text box)."
+      );
+    }
+  }
+
+  function handleParseGeminiReply() {
+    setParseError(null);
+    setSavedBanner(false);
+    if (!geminiReplyText.trim()) {
+      setParseError("Paste Gemini Pro's reply first, then tap Parse.");
+      return;
+    }
+    const { cards, error } = parseGeminiCardsResponse(geminiReplyText, subject);
+    if (error || cards.length === 0) {
+      setParseError(error || "Could not parse cards from that text.");
+      return;
+    }
+    setExtractMode("gemini_pro_paste");
+    setDrafts(
+      cards.map((c, idx) => ({
+        ...c,
+        id: `draft-gp-${Date.now()}-${idx}`,
+      }))
+    );
+    setGeminiReplyText("");
+  }
+
+  async function handleExtractDemoOrApi() {
     setIsExtracting(true);
     setSavedBanner(false);
+    setParseError(null);
     try {
       const data = await extractKnowledgeFromScan({
         subject,
@@ -112,15 +181,16 @@ export function TextbookScannerPanel({
     let targetUnitId = selectedUnitId;
     let newUnit: KnowledgeUnit | null = null;
 
-    if (selectedUnitId === "__new__" || !unitsForSubject.some((u) => u.id === selectedUnitId)) {
+    if (
+      selectedUnitId === "__new__" ||
+      !unitsForSubject.some((u) => u.id === selectedUnitId)
+    ) {
       targetUnitId = `unit-${Date.now()}`;
       newUnit = {
         id: targetUnitId,
         subject,
         term: subject === "english_en_gb" ? "P4 Term 2" : "P4 下學期",
-        title:
-          newUnitTitle.trim() ||
-          `${sourceLabel} (${today})`,
+        title: newUnitTitle.trim() || `${sourceLabel} (${today})`,
         sourceLabel,
         scannedPageCount: previewUrl ? 1 : 2,
       };
@@ -160,7 +230,7 @@ export function TextbookScannerPanel({
             Scan Textbook & Training Material → Knowledge Vault
           </h3>
           <p className="text-xs text-lavender-600 mt-1">
-            Snap a photo of any HK textbook page, 默書詞表, 人文/科學 worksheet, or English grammar note. Extracted Knowledge Cards accumulate in her personal study brain and power hints, practice drills, and exam cheat sheets.
+            Use your existing <strong>Gemini Pro</strong> access (no API key required!) to turn any HK textbook page, 默書詞表, or 人文/科學 worksheet into structured Knowledge Cards saved strictly on this iPad.
           </p>
         </div>
 
@@ -175,7 +245,9 @@ export function TextbookScannerPanel({
               onChange={(e) => {
                 const nextSub = e.target.value as SubjectId;
                 setSubject(nextSub);
-                const firstUnit = state.units.find((u) => u.subject === nextSub);
+                const firstUnit = state.units.find(
+                  (u) => u.subject === nextSub
+                );
                 setSelectedUnitId(firstUnit ? firstUnit.id : "__new__");
               }}
               className="w-full rounded-xl border border-lavender-200 bg-lavender-50/40 px-3 py-2 text-xs font-bold text-lavender-900"
@@ -226,9 +298,116 @@ export function TextbookScannerPanel({
           </div>
         )}
 
-        {/* Photo Upload Dropzone */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <label className="md:col-span-6 cursor-pointer rounded-2xl border-2 border-dashed border-lavender-300 hover:border-lavender-500 bg-lavender-50/50 p-5 text-center transition block">
+        <div>
+          <label className="block text-xs font-bold text-lavender-800 mb-1">
+            Optional Focus Note (Included in Prompt)
+          </label>
+          <input
+            type="text"
+            value={sourceNotes}
+            onChange={(e) => setSourceNotes(e.target.value)}
+            placeholder="e.g. Focus on fair-test variables & teacher's highlighted 得分關鍵詞..."
+            className="w-full rounded-xl border border-lavender-200 px-3 py-2 text-xs text-lavender-900 focus:outline-none focus:border-lavender-500"
+          />
+        </div>
+
+        {/* PRIMARY WORKFLOW: Gemini Pro 2-Tap Bridge */}
+        <div className="rounded-2xl bg-gradient-to-br from-lavender-50 via-white to-blossom-50 border-2 border-lavender-300 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-lavender-600 text-white">
+                Recommended · Zero API Key · 100% Private
+              </span>
+              <h4 className="text-sm font-extrabold text-lavender-900 mt-1">
+                ✨ Gemini Pro 2-Tap Bridge
+              </h4>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyPrompt}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold shadow-sm transition"
+              >
+                {promptCopied ? (
+                  <>
+                    <Check className="w-4 h-4" /> Prompt Copied!
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCopy className="w-4 h-4" /> 📋 Copy HK Prompt
+                  </>
+                )}
+              </button>
+
+              <a
+                href="https://gemini.google.com/app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-lavender-50 text-lavender-800 border border-lavender-300 text-xs font-extrabold transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open Gemini Pro
+              </a>
+            </div>
+          </div>
+
+          <ol className="text-[11px] text-lavender-700 space-y-0.5 list-decimal list-inside">
+            <li>
+              Tap <strong>📋 Copy HK Prompt</strong>, then open{" "}
+              <strong>Gemini Pro</strong> (app or Split View on iPad).
+            </li>
+            <li>
+              Attach a photo of the textbook/worksheet page, <strong>Paste</strong>{" "}
+              the prompt, send, and copy Gemini&apos;s reply.
+            </li>
+            <li>
+              Paste Gemini&apos;s reply below and tap{" "}
+              <strong>Parse into Knowledge Cards</strong>.
+            </li>
+          </ol>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-lavender-800">
+                Paste Gemini Pro Reply Here:
+              </label>
+              <button
+                type="button"
+                onClick={handlePasteFromClipboard}
+                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-lavender-700 hover:text-lavender-900 bg-lavender-100 hover:bg-lavender-200 px-2.5 py-1 rounded-lg"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                Paste from Clipboard
+              </button>
+            </div>
+            <textarea
+              rows={4}
+              value={geminiReplyText}
+              onChange={(e) => {
+                setGeminiReplyText(e.target.value);
+                setParseError(null);
+              }}
+              placeholder="Paste the JSON reply from Gemini Pro here (markdown ```json blocks are handled automatically)..."
+              className="w-full rounded-xl border border-lavender-200 bg-white px-3 py-2 text-xs font-mono text-lavender-900 focus:outline-none focus:border-lavender-500"
+            />
+            {parseError && (
+              <p className="text-xs font-bold text-rose-600">{parseError}</p>
+            )}
+            <button
+              type="button"
+              onClick={handleParseGeminiReply}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-blossom-500 hover:bg-pink-600 text-white text-xs font-extrabold shadow-sm"
+            >
+              <Sparkles className="w-4 h-4" />
+              Parse into Knowledge Cards
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Photo Attachment + Demo Extractor */}
+        <div className="pt-2 border-t border-lavender-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <label className="cursor-pointer inline-flex items-center gap-2 text-xs font-bold text-lavender-700 hover:text-lavender-900 bg-lavender-50 hover:bg-lavender-100 border border-lavender-200 px-3.5 py-2 rounded-xl">
             <input
               type="file"
               accept="image/*"
@@ -236,62 +415,40 @@ export function TextbookScannerPanel({
               onChange={handleFileChange}
               className="hidden"
             />
-            {previewUrl ? (
-              <div className="space-y-2">
-                <img
-                  src={previewUrl}
-                  alt="Scanned page preview"
-                  className="max-h-40 mx-auto rounded-xl object-contain border border-lavender-200"
-                />
-                <p className="text-xs font-bold text-lavender-700">
-                  Page attached — tap to replace photo
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <Upload className="w-7 h-7 text-lavender-500 mx-auto" />
-                <p className="text-xs font-extrabold text-lavender-900">
-                  Snap Photo or Upload Textbook Page
-                </p>
-                <p className="text-[11px] text-lavender-500">
-                  Supports Traditional Chinese, Maths, 人文/科學 diagrams & UK English (or run Demo Extract below!)
-                </p>
-              </div>
-            )}
+            <Upload className="w-4 h-4 text-lavender-600" />
+            {previewUrl
+              ? "Page thumbnail attached (tap to replace)"
+              : "Optional: Attach Page Photo Thumbnail"}
           </label>
 
-          <div className="md:col-span-6 space-y-2.5">
-            <label className="block text-xs font-bold text-lavender-800">
-              Optional Focus Note for Extraction
-            </label>
-            <textarea
-              rows={3}
-              value={sourceNotes}
-              onChange={(e) => setSourceNotes(e.target.value)}
-              placeholder="e.g. Focus on the fair test variables & exact scoring keywords highlighted by teacher..."
-              className="w-full rounded-xl border border-lavender-200 px-3 py-2 text-xs text-lavender-900 focus:outline-none focus:border-lavender-500"
-            />
-            <button
-              onClick={handleExtract}
-              disabled={isExtracting}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Extracting Knowledge Cards...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  {previewUrl
-                    ? "Extract Knowledge from Scanned Page"
-                    : "Preview Smart HK Knowledge Extraction"}
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleExtractDemoOrApi}
+            disabled={isExtracting}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-lavender-50 text-lavender-700 border border-lavender-200 text-xs font-bold disabled:opacity-60"
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Extracting...
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                {state.settings.geminiApiKey && previewUrl
+                  ? "Direct API Extract"
+                  : "Preview Sample HK Cards"}
+              </>
+            )}
+          </button>
         </div>
+
+        {previewUrl && (
+          <img
+            src={previewUrl}
+            alt="Attached page thumbnail"
+            className="max-h-32 rounded-xl object-contain border border-lavender-200"
+          />
+        )}
 
         {savedBanner && (
           <div className="rounded-2xl bg-mint-50 border border-mint-200 px-4 py-3 text-xs font-bold text-mint-700">
@@ -309,10 +466,12 @@ export function TextbookScannerPanel({
                 Review Extracted Knowledge Cards ({drafts.length})
               </h4>
               <p className="text-[11px] text-lavender-600">
-                Mode:{" "}
-                {extractMode === "gemini_vision"
-                  ? "Live Gemini Vision OCR (Direct from this iPad)"
-                  : "Built-in HK Curriculum Demo Extractor (Add your Gemini API key in Parent Hub → Settings for live photo OCR)"}
+                Source:{" "}
+                {extractMode === "gemini_pro_paste"
+                  ? "Imported from Gemini Pro ✨"
+                  : extractMode === "gemini_vision"
+                  ? "Direct Gemini Vision OCR"
+                  : "Built-in HK Curriculum Sample Extractor"}
               </p>
             </div>
             <button
@@ -372,6 +531,16 @@ export function TextbookScannerPanel({
                   }
                   className="w-full rounded-xl border border-lavender-200 px-3 py-1.5 text-xs text-lavender-800"
                 />
+                {d.example && (
+                  <p className="text-[11px] text-lavender-700 bg-lavender-50 rounded-lg px-2.5 py-1">
+                    <strong>例 / Example:</strong> {d.example}
+                  </p>
+                )}
+                {d.commonTrap && (
+                  <p className="text-[11px] text-rose-700">
+                    ⚠️ <strong>易錯陷阱：</strong> {d.commonTrap}
+                  </p>
+                )}
                 {d.scoringKeywords && d.scoringKeywords.length > 0 && (
                   <p className="text-[11px] text-mint-700 font-bold">
                     🎯 得分關鍵詞：{d.scoringKeywords.join(" · ")}
