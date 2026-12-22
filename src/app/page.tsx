@@ -33,7 +33,7 @@ import {
 } from "@/lib/storage";
 import { createSeedState, getTodayIso } from "@/lib/seedData";
 import { generateDailyBoosterSet, generateSimilarQuestion } from "@/lib/practiceGenerator";
-import { LavenderBunny } from "@/components/CuteMascot";
+import { SakuraCat } from "@/components/CuteMascot";
 import { TodayView } from "@/components/TodayView";
 import { PracticeLabView } from "@/components/PracticeLabView";
 import { KnowledgeVaultView } from "@/components/KnowledgeVaultView";
@@ -123,16 +123,37 @@ export default function LavenderDeskApp() {
     const today = getTodayIso();
     setState((prev) => {
       let earnedStar = false;
+      let finishedWithoutNewStar = false;
       const tasks = prev.tasks.map((t) => {
         if (t.id !== taskId) return t;
         const wasDone = t.status === "done" || t.status === "verified";
-        if (!wasDone) earnedStar = true;
-        return { ...t, status: wasDone ? ("todo" as const) : ("done" as const) };
+        if (!wasDone) {
+          if (!t.starClaimed) {
+            earnedStar = true;
+          } else {
+            finishedWithoutNewStar = true;
+          }
+          return {
+            ...t,
+            status: "done" as const,
+            starClaimed: true,
+          };
+        }
+        // Unchecking a completed task keeps starClaimed=true so stars cannot be farmed repeatedly
+        return {
+          ...t,
+          status: "todo" as const,
+          starClaimed: t.starClaimed ?? true,
+        };
       });
       const effortDates = prev.effortDates.includes(today)
         ? prev.effortDates
         : [...prev.effortDates, today];
-      if (earnedStar) notify("🌟 Lovely job! Mission finished (+1 Star)!");
+      if (earnedStar) {
+        notify("🌟 Lovely job! Mission finished (+1 Star)!");
+      } else if (finishedWithoutNewStar) {
+        notify("✓ Mission marked done (star already claimed for today).");
+      }
       return {
         ...prev,
         tasks,
@@ -382,7 +403,7 @@ export default function LavenderDeskApp() {
       <header className="no-print sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-lavender-200/80">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <LavenderBunny className="w-10 h-10 shrink-0" />
+            <SakuraCat className="w-10 h-10 shrink-0" />
             <div>
               <h1 className="font-extrabold text-base md:text-lg text-lavender-900 leading-tight flex items-center gap-1.5">
                 Sakura Desk

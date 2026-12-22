@@ -93,6 +93,7 @@ export function createSeedState(): AppState {
         subject: "math_zh_hk",
         estimatedMinutes: 20,
         status: "done",
+        starClaimed: true,
         childFeeling: "tricky",
         linkedUnitId: "unit-math-1",
         orderIndex: 0,

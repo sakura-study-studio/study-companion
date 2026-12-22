@@ -34,6 +34,7 @@ export interface DailyTask {
   linkedUnitId?: string;
   isMistakeWorkout?: boolean;
   isDictation?: boolean;
+  starClaimed?: boolean;
   orderIndex: number;
 }
 

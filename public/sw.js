@@ -1,5 +1,12 @@
-const CACHE_NAME = "sakura-desk-offline-v1";
-const PRECACHE_URLS = ["./", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "sakura-desk-offline-v2";
+const PRECACHE_URLS = [
+  "./",
+  "./manifest.json",
+  "./icon.svg",
+  "./apple-touch-icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

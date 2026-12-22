@@ -23,7 +23,7 @@ import {
   DailyTask,
   ExamItem,
 } from "@/types/study";
-import { LavenderBunny, SubjectBadge } from "./CuteMascot";
+import { SakuraCat, SubjectBadge } from "./CuteMascot";
 import { playSoftChime } from "@/lib/speech";
 
 interface TodayViewProps {
@@ -128,7 +128,7 @@ export function TodayView({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-4">
             <div className="rounded-2xl bg-white/25 p-1.5 backdrop-blur-sm shadow-sm">
-              <LavenderBunny className="w-14 h-14" />
+              <SakuraCat className="w-14 h-14" />
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-lavender-100">
@@ -447,13 +447,30 @@ export function TodayView({
                     <RotateCcw className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => onToggleTaskDone(activeTask.id)}
-                    className="inline-flex items-center gap-1 px-4 py-2.5 rounded-2xl bg-mint-100 hover:bg-mint-200 text-mint-700 text-xs font-extrabold"
+                    disabled={
+                      activeTask.status === "done" ||
+                      activeTask.status === "verified"
+                    }
+                    onClick={() => {
+                      if (
+                        activeTask.status !== "done" &&
+                        activeTask.status !== "verified"
+                      ) {
+                        setIsRunning(false);
+                        onToggleTaskDone(activeTask.id);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${
+                      activeTask.status === "done" ||
+                      activeTask.status === "verified"
+                        ? "bg-mint-50 text-mint-700 border border-mint-200 cursor-default"
+                        : "bg-mint-100 hover:bg-mint-200 text-mint-700"
+                    }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     {activeTask.status === "done" ||
                     activeTask.status === "verified"
-                      ? "Done!"
+                      ? "✓ Finished"
                       : "Finish!"}
                   </button>
                 </div>

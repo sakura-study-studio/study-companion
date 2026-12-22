@@ -26,7 +26,15 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function normaliseState(state: AppState): AppState {
-  return { ...state, settings: { ...state.settings } };
+  return {
+    ...state,
+    settings: { ...state.settings },
+    tasks: state.tasks.map((t) =>
+      t.status === "done" || t.status === "verified"
+        ? { ...t, starClaimed: t.starClaimed ?? true }
+        : t
+    ),
+  };
 }
 
 function readLegacyLocalStorage(): AppState | null {
