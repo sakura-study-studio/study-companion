@@ -12,11 +12,13 @@ import {
   Heart,
   KeyRound,
   ListChecks,
+  Pencil,
   Plus,
   RotateCcw,
   Settings,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   AppSettings,
@@ -31,6 +33,7 @@ import {
   PracticeKind,
   PraiseNote,
   RewardGoal,
+  RoutineTemplate,
   SubjectId,
 } from "@/types/study";
 import { SUBJECT_LIST } from "@/lib/subjects";
@@ -51,7 +54,10 @@ interface ParentHubViewProps {
   ) => void;
   onAddTask: (task: DailyTask) => void;
   onDeleteTask: (taskId: string) => void;
-  onApplyTemplatesToday: () => void;
+  onAddTemplate: (template: RoutineTemplate) => void;
+  onUpdateTemplate: (template: RoutineTemplate) => void;
+  onDeleteTemplate: (templateId: string) => void;
+  onApplyTemplatesToday: (respectWeekday: boolean) => void;
   onAddBook: (book: BookItem) => void;
   onAddExam: (exam: ExamItem) => void;
   onAddReward: (reward: RewardGoal) => void;
@@ -84,6 +90,16 @@ const PRAISE_PRESETS = [
   },
 ];
 
+const WEEKDAYS = [
+  { id: 1, short: "Mon" },
+  { id: 2, short: "Tue" },
+  { id: 3, short: "Wed" },
+  { id: 4, short: "Thu" },
+  { id: 5, short: "Fri" },
+  { id: 6, short: "Sat" },
+  { id: 7, short: "Sun" },
+];
+
 export function ParentHubView({
   state,
   onVerifyAllDone,
@@ -92,6 +108,9 @@ export function ParentHubView({
   onSaveScannedCards,
   onAddTask,
   onDeleteTask,
+  onAddTemplate,
+  onUpdateTemplate,
+  onDeleteTemplate,
   onApplyTemplatesToday,
   onAddBook,
   onAddExam,
@@ -127,6 +146,16 @@ export function ParentHubView({
   const [tTitle, setTTitle] = useState("");
   const [tSub, setTSub] = useState<SubjectId>("math_zh_hk");
   const [tMins, setTMins] = useState(15);
+
+  // Weekly Routine Template editor state
+  const [showTplForm, setShowTplForm] = useState(false);
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [tplTitle, setTplTitle] = useState("");
+  const [tplSubtitle, setTplSubtitle] = useState("");
+  const [tplSub, setTplSub] = useState<SubjectId>("math_zh_hk");
+  const [tplMins, setTplMins] = useState(15);
+  const [tplDays, setTplDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [tplActive, setTplActive] = useState(true);
 
   // Book form state
   const [bTitle, setBTitle] = useState("");
@@ -233,6 +262,75 @@ export function ParentHubView({
       orderIndex: state.tasks.length,
     });
     setTTitle("");
+  }
+
+  function openNewTemplateForm() {
+    setEditingTplId(null);
+    setTplTitle("");
+    setTplSubtitle("");
+    setTplSub("math_zh_hk");
+    setTplMins(15);
+    setTplDays([1, 2, 3, 4, 5]);
+    setTplActive(true);
+    setShowTplForm(true);
+  }
+
+  function openEditTemplateForm(tpl: RoutineTemplate) {
+    setEditingTplId(tpl.id);
+    setTplTitle(tpl.title);
+    setTplSubtitle(tpl.subtitle || "");
+    setTplSub(tpl.subject);
+    setTplMins(tpl.estimatedMinutes);
+    setTplDays([...tpl.daysOfWeek]);
+    setTplActive(tpl.isActive);
+    setShowTplForm(true);
+  }
+
+  function toggleFormDay(dayId: number) {
+    setTplDays((prev) =>
+      prev.includes(dayId)
+        ? prev.filter((d) => d !== dayId)
+        : [...prev, dayId].sort((a, b) => a - b)
+    );
+  }
+
+  function handleSaveTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tplTitle.trim()) return;
+    const days = tplDays.length > 0 ? tplDays : [1, 2, 3, 4, 5];
+    if (editingTplId) {
+      onUpdateTemplate({
+        id: editingTplId,
+        title: tplTitle.trim(),
+        subtitle: tplSubtitle.trim() || undefined,
+        subject: tplSub,
+        estimatedMinutes: tplMins,
+        daysOfWeek: days,
+        isActive: tplActive,
+      });
+    } else {
+      onAddTemplate({
+        id: `tpl-${Date.now()}`,
+        title: tplTitle.trim(),
+        subtitle: tplSubtitle.trim() || undefined,
+        subject: tplSub,
+        estimatedMinutes: tplMins,
+        daysOfWeek: days,
+        isActive: tplActive,
+      });
+    }
+    setShowTplForm(false);
+    setEditingTplId(null);
+  }
+
+  function handleQuickToggleTemplateDay(tpl: RoutineTemplate, dayId: number) {
+    const nextDays = tpl.daysOfWeek.includes(dayId)
+      ? tpl.daysOfWeek.filter((d) => d !== dayId)
+      : [...tpl.daysOfWeek, dayId].sort((a, b) => a - b);
+    onUpdateTemplate({
+      ...tpl,
+      daysOfWeek: nextDays.length > 0 ? nextDays : [dayId],
+    });
   }
 
   function handleExportJson() {
@@ -671,38 +769,257 @@ export function ParentHubView({
           </div>
 
           <div className="rounded-3xl bg-white border border-lavender-200 p-5 shadow-card space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-lavender-900">
-                🔄 Weekly Routine Templates
+                🔄 Weekly Routine Templates ({state.templates.length})
               </h3>
-              <button
-                onClick={onApplyTemplatesToday}
-                className="px-3 py-1.5 rounded-xl bg-lavender-100 hover:bg-lavender-200 text-lavender-800 text-xs font-extrabold"
-              >
-                Populate Today
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={openNewTemplateForm}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Template
+                </button>
+                <button
+                  onClick={() => onApplyTemplatesToday(true)}
+                  className="px-3 py-1.5 rounded-xl bg-lavender-100 hover:bg-lavender-200 text-lavender-800 text-xs font-extrabold"
+                  title="Add active templates scheduled for today's day of week"
+                >
+                  Populate Today
+                </button>
+                <button
+                  onClick={() => onApplyTemplatesToday(false)}
+                  className="px-2.5 py-1.5 rounded-xl bg-lavender-50 hover:bg-lavender-100 text-lavender-700 border border-lavender-200 text-[11px] font-bold"
+                  title="Add all active templates regardless of weekday"
+                >
+                  Apply All
+                </button>
+              </div>
             </div>
             <p className="text-xs text-lavender-600">
-              One tap populates her standard weekday routine—saving you from writing the same checklist every afternoon.
+              Configure her Mon–Sun routine once—tap any day pill to schedule or pause, then tap <strong>Populate Today</strong>.
             </p>
-            <div className="space-y-2">
+
+            {/* Add / Edit Template Form */}
+            {showTplForm && (
+              <form
+                onSubmit={handleSaveTemplate}
+                className="rounded-2xl border-2 border-lavender-300 bg-lavender-50/70 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-extrabold text-lavender-900">
+                    {editingTplId ? "✏️ Edit Weekly Template" : "✨ Create Weekly Template"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowTplForm(false)}
+                    className="p-1 rounded-lg text-lavender-500 hover:bg-lavender-100"
+                    aria-label="Close template form"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  value={tplTitle}
+                  onChange={(e) => setTplTitle(e.target.value)}
+                  placeholder="Template title (e.g. 中文默書溫習 / Piano Practice)"
+                  className="w-full rounded-xl border border-lavender-200 bg-white px-3 py-2 text-xs font-bold text-lavender-900"
+                />
+                <input
+                  type="text"
+                  value={tplSubtitle}
+                  onChange={(e) => setTplSubtitle(e.target.value)}
+                  placeholder="Optional reminder note (e.g. 記得寫齊橫式、直式和答句)"
+                  className="w-full rounded-xl border border-lavender-200 bg-white px-3 py-2 text-xs text-lavender-800"
+                />
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={tplSub}
+                    onChange={(e) => setTplSub(e.target.value as SubjectId)}
+                    className="rounded-xl border border-lavender-200 bg-white px-3 py-2 text-xs font-bold text-lavender-900"
+                  >
+                    {SUBJECT_LIST.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.emoji} {s.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1.5 bg-white rounded-xl border border-lavender-200 px-3 py-1.5">
+                    <input
+                      type="number"
+                      min={5}
+                      max={90}
+                      value={tplMins}
+                      onChange={(e) => setTplMins(Number(e.target.value))}
+                      className="w-full text-xs font-bold text-lavender-900 focus:outline-none"
+                    />
+                    <span className="text-[11px] font-bold text-lavender-500 shrink-0">
+                      mins
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-lavender-800">
+                      Scheduled Days:
+                    </span>
+                    <div className="flex gap-1.5 text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setTplDays([1, 2, 3, 4, 5])}
+                        className="text-lavender-600 hover:text-lavender-900 underline"
+                      >
+                        Weekdays
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTplDays([1, 2, 3, 4, 5, 6, 7])}
+                        className="text-lavender-600 hover:text-lavender-900 underline"
+                      >
+                        Every Day
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTplDays([6, 7])}
+                        className="text-lavender-600 hover:text-lavender-900 underline"
+                      >
+                        Weekend
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {WEEKDAYS.map((day) => {
+                      const active = tplDays.includes(day.id);
+                      return (
+                        <button
+                          type="button"
+                          key={day.id}
+                          onClick={() => toggleFormDay(day.id)}
+                          className={`py-1.5 rounded-lg text-[11px] font-extrabold border transition ${
+                            active
+                              ? "bg-lavender-600 text-white border-lavender-600"
+                              : "bg-white text-lavender-500 border-lavender-200 hover:bg-lavender-100"
+                          }`}
+                        >
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-lavender-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tplActive}
+                      onChange={(e) => setTplActive(e.target.checked)}
+                      className="rounded accent-lavender-600"
+                    />
+                    Active
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowTplForm(false)}
+                      className="px-3 py-1.5 rounded-xl bg-white text-lavender-700 border border-lavender-200 text-xs font-bold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 rounded-xl bg-lavender-600 hover:bg-lavender-700 text-white text-xs font-extrabold shadow-sm"
+                    >
+                      {editingTplId ? "Save Changes" : "Add Template"}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-2.5">
               {state.templates.map((tpl) => (
                 <div
                   key={tpl.id}
-                  className="rounded-2xl border border-lavender-100 bg-lavender-50/40 p-3"
+                  className={`rounded-2xl border p-3 transition ${
+                    tpl.isActive
+                      ? "border-lavender-200 bg-lavender-50/40"
+                      : "border-lavender-100 bg-gray-50/70 opacity-65"
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <SubjectBadge subject={tpl.subject} compact />
-                    <span className="text-[11px] font-bold text-lavender-600">
-                      {tpl.estimatedMinutes} mins
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <SubjectBadge subject={tpl.subject} compact />
+                      <span className="text-[11px] font-bold text-lavender-600">
+                        ⏱ {tpl.estimatedMinutes}m
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() =>
+                          onUpdateTemplate({ ...tpl, isActive: !tpl.isActive })
+                        }
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                          tpl.isActive
+                            ? "bg-mint-100 text-mint-700 border-mint-200"
+                            : "bg-lavender-100 text-lavender-500 border-lavender-200"
+                        }`}
+                        title="Toggle active or paused"
+                      >
+                        {tpl.isActive ? "Active" : "Paused"}
+                      </button>
+                      <button
+                        onClick={() => openEditTemplateForm(tpl)}
+                        className="p-1.5 rounded-lg text-lavender-600 hover:bg-lavender-100"
+                        title="Edit template"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onDeleteTemplate(tpl.id)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                        title="Delete template"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <p className="font-bold text-xs text-lavender-900 mt-1">
+
+                  <p className="font-bold text-xs text-lavender-900 mt-1.5">
                     {tpl.title}
                   </p>
                   {tpl.subtitle && (
-                    <p className="text-[11px] text-lavender-600">{tpl.subtitle}</p>
+                    <p className="text-[11px] text-lavender-600 mt-0.5">
+                      {tpl.subtitle}
+                    </p>
                   )}
+
+                  {/* Quick-toggle Mon-Sun day pills */}
+                  <div className="mt-2.5 flex flex-wrap gap-1">
+                    {WEEKDAYS.map((day) => {
+                      const on = tpl.daysOfWeek.includes(day.id);
+                      return (
+                        <button
+                          key={day.id}
+                          onClick={() => handleQuickToggleTemplateDay(tpl, day.id)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition ${
+                            on
+                              ? "bg-lavender-600 text-white border-lavender-600"
+                              : "bg-white text-lavender-400 border-lavender-200 hover:border-lavender-400"
+                          }`}
+                          title={`Toggle ${day.short}`}
+                        >
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>

@@ -24,6 +24,7 @@ import {
   PracticeQuestion,
   PraiseNote,
   RewardGoal,
+  RoutineTemplate,
 } from "@/types/study";
 import {
   loadAppStateAsync,
@@ -624,12 +625,41 @@ export default function LavenderDeskApp() {
                 tasks: prev.tasks.filter((t) => t.id !== taskId),
               }));
             }}
-            onApplyTemplatesToday={() => {
+            onAddTemplate={(template: RoutineTemplate) => {
+              setState((prev) => ({
+                ...prev,
+                templates: [...prev.templates, template],
+              }));
+              notify(`🔄 Added weekly template: ${template.title}`);
+            }}
+            onUpdateTemplate={(updated: RoutineTemplate) => {
+              setState((prev) => ({
+                ...prev,
+                templates: prev.templates.map((tpl) =>
+                  tpl.id === updated.id ? updated : tpl
+                ),
+              }));
+            }}
+            onDeleteTemplate={(templateId: string) => {
+              setState((prev) => ({
+                ...prev,
+                templates: prev.templates.filter((tpl) => tpl.id !== templateId),
+              }));
+              notify("🗑️ Removed weekly routine template.");
+            }}
+            onApplyTemplatesToday={(respectWeekday: boolean) => {
               const today = getTodayIso();
+              const jsDay = new Date().getDay(); // 0=Sun..6=Sat
+              const isoWeekday = jsDay === 0 ? 7 : jsDay; // 1=Mon..7=Sun
               setState((prev) => {
                 const existingTitles = new Set(prev.tasks.map((t) => t.title));
                 const toAdd: DailyTask[] = prev.templates
-                  .filter((tpl) => tpl.isActive && !existingTitles.has(tpl.title))
+                  .filter(
+                    (tpl) =>
+                      tpl.isActive &&
+                      (!respectWeekday || tpl.daysOfWeek.includes(isoWeekday)) &&
+                      !existingTitles.has(tpl.title)
+                  )
                   .map((tpl, i) => ({
                     id: `task-tpl-${Date.now()}-${i}`,
                     date: today,
@@ -642,7 +672,9 @@ export default function LavenderDeskApp() {
                   }));
                 notify(
                   toAdd.length > 0
-                    ? `✨ Added ${toAdd.length} template missions for today!`
+                    ? `✨ Added ${toAdd.length} template mission${toAdd.length === 1 ? "" : "s"} for today!`
+                    : respectWeekday
+                    ? "All active templates scheduled for today are already on the list."
                     : "All active templates are already on today's list."
                 );
                 return { ...prev, tasks: [...prev.tasks, ...toAdd] };
